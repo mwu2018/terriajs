@@ -15,7 +15,9 @@ import type { SingleBandRenderOptions } from "terriajs-tiff-imagery-provider";
 import TerriaError from "../../../Core/TerriaError";
 import CatalogMemberMixin from "../../../ModelMixins/CatalogMemberMixin";
 import MappableMixin, { MapItem } from "../../../ModelMixins/MappableMixin";
-import CogCatalogItemTraits from "../../../Traits/TraitsClasses/CogCatalogItemTraits";
+import CogCatalogItemTraits, {
+  CogSingleBandRenderOptionsTraits
+} from "../../../Traits/TraitsClasses/CogCatalogItemTraits";
 import { RectangleTraits } from "../../../Traits/TraitsClasses/MappableTraits";
 import LegendTraits, {
   LegendItemTraits
@@ -23,7 +25,7 @@ import LegendTraits, {
 import CreateModel from "../../Definition/CreateModel";
 import createStratumInstance from "../../Definition/createStratumInstance";
 import LoadableStratum from "../../Definition/LoadableStratum";
-import { BaseModel } from "../../Definition/Model";
+import Model, { BaseModel } from "../../Definition/Model";
 import StratumFromTraits from "../../Definition/StratumFromTraits";
 import StratumOrder from "../../Definition/StratumOrder";
 import Terria from "../../Terria";
@@ -157,7 +159,6 @@ class CogLoadableStratum extends LoadableStratum(CogCatalogItemTraits) {
 }
 
 StratumOrder.addLoadStratum(CogLoadableStratum.stratumName);
-
 /**
  * Creates a Cloud Optimised Geotiff catalog item.
  *
@@ -258,15 +259,19 @@ export default class CogCatalogItem extends MappableMixin(
    */
   private validateRenderOptions(): void {
     const { single, convertToRGB } = this.renderOptions;
-    const {
-      band,
-      domain,
-      binEdges,
-      binColors,
-      colors,
-      colorStops,
-      forceSingleValueLegend
-    } = single ?? {};
+    this.validateColorStops(single);
+    this.validateColors(single);
+    this.validateForceSingleValueLegend(single);
+    this.validateBins(single);
+    this.validateBand(single);
+    this.validateDomain(single);
+    this.validateConvertToRGB(convertToRGB);
+  }
+
+  private validateColorStops(
+    single: Model<CogSingleBandRenderOptionsTraits> | undefined
+  ): void {
+    const { colorStops, colors, domain, binEdges, binColors } = single ?? {};
     const hasBins = binEdges !== undefined || binColors !== undefined;
 
     if (
@@ -287,6 +292,14 @@ export default class CogCatalogItem extends MappableMixin(
           "renderOptions.single.colorStops require ascending finite values, one per color, without domain or bins."
       });
     }
+  }
+
+  private validateColors(
+    single: Model<CogSingleBandRenderOptionsTraits> | undefined
+  ): void {
+    const { colors, domain, colorStops, binEdges, binColors } = single ?? {};
+    const hasBins = binEdges !== undefined || binColors !== undefined;
+
     if (
       colors !== undefined &&
       (colors.length < 2 ||
@@ -300,6 +313,13 @@ export default class CogCatalogItem extends MappableMixin(
           "renderOptions.single.colors require at least two #RRGGBB colors and either colorStops or domain, without bins."
       });
     }
+  }
+
+  private validateForceSingleValueLegend(
+    single: Model<CogSingleBandRenderOptionsTraits> | undefined
+  ): void {
+    const { forceSingleValueLegend, binColors } = single ?? {};
+
     if (forceSingleValueLegend && !binColors) {
       throw new TerriaError({
         sender: this,
@@ -307,6 +327,14 @@ export default class CogCatalogItem extends MappableMixin(
           "renderOptions.single.forceSingleValueLegend: true is valid only in bin style and requires binColors."
       });
     }
+  }
+
+  private validateBins(
+    single: Model<CogSingleBandRenderOptionsTraits> | undefined
+  ): void {
+    const { binEdges, binColors, domain } = single ?? {};
+    const hasBins = binEdges !== undefined || binColors !== undefined;
+
     if (
       hasBins &&
       (!binEdges ||
@@ -326,12 +354,24 @@ export default class CogCatalogItem extends MappableMixin(
           "renderOptions.single.binEdges requires ascending finite values and renderOptions.single.binColors requires one #RRGGBB value per interval, without domain."
       });
     }
+  }
+
+  private validateBand(
+    single: Model<CogSingleBandRenderOptionsTraits> | undefined
+  ): void {
+    const { band } = single ?? {};
     if (band !== undefined && (!Number.isInteger(band) || band < 1)) {
       throw new TerriaError({
         sender: this,
         message: "renderOptions.single.band must be a positive integer."
       });
     }
+  }
+
+  private validateDomain(
+    single: Model<CogSingleBandRenderOptionsTraits> | undefined
+  ): void {
+    const { domain } = single ?? {};
     if (
       domain !== undefined &&
       (domain.length !== 2 ||
@@ -344,6 +384,9 @@ export default class CogCatalogItem extends MappableMixin(
           "renderOptions.single.domain must contain two finite values with minimum less than maximum."
       });
     }
+  }
+
+  private validateConvertToRGB(convertToRGB: boolean | undefined): void {
     if (convertToRGB === true) {
       throw new TerriaError({
         sender: this,
